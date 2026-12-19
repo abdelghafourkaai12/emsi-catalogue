@@ -22,6 +22,9 @@ type CommandeSauvegardee = {
   date: string;
   total: number;
   contenu: ArticlePanier[];
+  latitude: number | null;
+  longitude: number | null;
+  ville: string | null;
 };
 
 export default function CommandesScreen() {
@@ -192,6 +195,13 @@ export default function CommandesScreen() {
             <Text style={styles.total}>
               Total : {item.total} DH
             </Text>
+            {item.latitude !== null && item.longitude !== null ? (
+              <Text style={styles.coordonnees}>
+                X (longitude) : {item.longitude.toFixed(6)} — Y (latitude) :{" "}
+                {item.latitude.toFixed(6)}
+                {item.ville ? ` — ${item.ville}` : ""}
+              </Text>
+            ) : null}
           </View>
         )}
       />
@@ -281,6 +291,11 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     textAlign: "right",
     marginTop: 10,
+  },
+
+  coordonnees: {
+    color: "#526071",
+    marginTop: 8,
   },
 
   supprimer: {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import {
   Alert,
   FlatList,
@@ -13,6 +13,13 @@ import { useAuth } from "../../../context/AuthContext";
 import { usePanier } from "../../../store/panierStore";
 import { ajouterCommande } from "../../../store/commandesSlice";
 import type { AppDispatch, RootState } from "../../../store/store";
+import { postJSON } from "../../../api";
+import { lirePosition } from "../../../utilitaires/position";
+import { confirmerIdentite } from "../../../utilitaires/biometrie";
+import { useSecousse } from "../../../utilitaires/secousse";
+import NoteVocale from "../../../components/NoteVocale";
+import * as Haptics from "expo-haptics";
+import * as Speech from "expo-speech";
 
 export default function PanierScreen() {
   const dispatch = useDispatch<AppDispatch>();
@@ -24,6 +31,8 @@ export default function PanierScreen() {
   const { user } = useAuth();
   const [message, setMessage] = useState("");
   const [erreur, setErreur] = useState(false);
+  const [sauvegardeEnCours, setSauvegardeEnCours] = useState(false);
+  const [demandeVider, setDemandeVider] = useState(false);
   const enregistrement = useSelector(
     (state: RootState) => state.commandes.enregistrement,
   );
@@ -31,6 +40,13 @@ export default function PanierScreen() {
     (somme, article) => somme + article.prix * article.quantite,
     0,
   );
+
+  const demanderVidage = useCallback(() => {
+    if (articles.length > 0) {
+      setDemandeVider(true);
+    }
+  }, [articles.length]);
+  useSecousse(demanderVidage);
 
   async function commander() {
     if (!user) {
@@ -43,20 +59,62 @@ export default function PanierScreen() {
 
     setMessage("");
     setErreur(false);
+    let commandeLocaleEnregistree = false;
     try {
+      setSauvegardeEnCours(true);
+      if (!(await confirmerIdentite())) {
+        setMessage("Commande annulée.");
+        return;
+      }
+
+      const position = await lirePosition();
+      const articlesCommande = articles.map((article) => ({ ...article }));
+
       await dispatch(
         ajouterCommande({
           utilisateurId: user.id,
           utilisateurNom: user.nom,
-          articles: articles.map((article) => ({ ...article })),
+          articles: articlesCommande,
           total,
+          latitude: position?.latitude ?? null,
+          longitude: position?.longitude ?? null,
+          ville: position?.ville ?? null,
         }),
       ).unwrap();
-      setMessage(`Commande enregistrée pour ${user.nom} : ${total} DH`);
-      vider();
+      commandeLocaleEnregistree = true;
+
+      const commande = await postJSON<{ id: number; total: number }>(
+        "/api/commandes",
+        {
+          login: user.login,
+          articles: articlesCommande,
+          ...(position ?? {}),
+        },
+      );
+      if (!Number.isInteger(commande.id) || !Number.isFinite(commande.total)) {
+        throw new Error("Le serveur a renvoyé une confirmation invalide.");
+      }
+
+      void Haptics.notificationAsync(
+        Haptics.NotificationFeedbackType.Success,
+      ).catch((error) =>
+        console.warn("Vibration de succès indisponible.", error),
+      );
+      try {
+        Speech.speak(
+          `Commande numéro ${commande.id} enregistrée. Total : ${commande.total} dirhams.`,
+          { language: "fr-FR" },
+        );
+      } catch (error) {
+        console.warn("Annonce vocale indisponible.", error);
+      }
+
+      setMessage(
+        `Commande n°${commande.id} enregistrée${position?.ville ? ` à ${position.ville}` : ""}.`,
+      );
       Alert.alert(
         "Commande enregistrée",
-        `Votre commande de ${total} DH a été sauvegardée.`,
+        `Votre commande de ${commande.total} DH a été sauvegardée.`,
         [
           {
             text: "Voir les commandes",
@@ -64,9 +122,32 @@ export default function PanierScreen() {
           },
         ],
       );
-    } catch {
+      vider();
+      setDemandeVider(false);
+    } catch (error) {
       setErreur(true);
-      setMessage("Impossible d'enregistrer la commande. Réessayez.");
+      if (commandeLocaleEnregistree) {
+        const detail =
+          error instanceof Error
+            ? error.message
+            : "Erreur réseau inconnue.";
+        setMessage(
+          `Commande enregistrée sur cet appareil, mais la synchronisation a échoué : ${detail}. Le panier est conservé.`,
+        );
+        Alert.alert(
+          "Synchronisation impossible",
+          `${detail}\n\nVérifiez que le backend tourne et répond sur http://localhost:3000/api/health. Sur un téléphone, configurez EXPO_PUBLIC_API_URL avec l'adresse IP du PC et gardez les deux appareils sur le même Wi-Fi. Le panier reste conservé.`,
+        );
+      } else {
+        const detail =
+          error instanceof Error
+            ? error.message
+            : "Impossible d'enregistrer la commande.";
+        setMessage(detail);
+        Alert.alert("Erreur", detail);
+      }
+    } finally {
+      setSauvegardeEnCours(false);
     }
   }
 
@@ -77,19 +158,36 @@ export default function PanierScreen() {
         {message !== "" ? (
           <Text style={erreur ? styles.erreur : styles.succes}>{message}</Text>
         ) : null}
-        <Pressable
-          accessibilityRole="button"
-          onPress={commander}
-          style={[styles.bouton, styles.boutonPanierVide]}
-        >
-          <Text style={styles.texteBouton}>Enregistrer la commande</Text>
-        </Pressable>
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
+      {demandeVider ? (
+        <View style={styles.bandeau}>
+          <Text style={styles.texteBandeau}>
+            Vous avez secoué le téléphone. Vider le panier ?
+          </Text>
+          <View style={styles.actionsBandeau}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                vider();
+                setDemandeVider(false);
+              }}
+            >
+              <Text style={styles.oui}>Oui, vider</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setDemandeVider(false)}
+            >
+              <Text style={styles.non}>Non</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
       <FlatList
         data={articles}
         keyExtractor={(item) => String(item.id)}
@@ -125,23 +223,40 @@ export default function PanierScreen() {
             </Pressable>
           </View>
         )}
+        ListFooterComponent={
+          <View style={styles.piedListe}>
+            <NoteVocale />
+            <Text style={styles.total}>Total : {total} DH</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={commander}
+              disabled={enregistrement || sauvegardeEnCours}
+              style={styles.bouton}
+            >
+              <Text style={styles.texteBouton}>
+                {sauvegardeEnCours
+                  ? "Validation de la commande…"
+                  : "Enregistrer la commande"}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                vider();
+                setDemandeVider(false);
+              }}
+              style={[styles.bouton, styles.boutonVider]}
+            >
+              <Text style={styles.texteBouton}>Vider le panier</Text>
+            </Pressable>
+            {message !== "" ? (
+              <Text style={erreur ? styles.erreur : styles.succes}>
+                {message}
+              </Text>
+            ) : null}
+          </View>
+        }
       />
-      <Text style={styles.total}>Total : {total} DH</Text>
-      <Pressable
-        accessibilityRole="button"
-        onPress={commander}
-        disabled={enregistrement}
-        style={styles.bouton}
-      >
-        <Text style={styles.texteBouton}>Enregistrer la commande</Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        onPress={vider}
-        style={[styles.bouton, styles.boutonVider]}
-      >
-        <Text style={styles.texteBouton}>Vider le panier</Text>
-      </Pressable>
     </View>
   );
 }
@@ -151,6 +266,7 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 15,
     backgroundColor: "#F3F6FA",
+    gap: 10,
   },
   vide: {
     flex: 1,
@@ -226,8 +342,32 @@ const styles = StyleSheet.create({
     backgroundColor: "#DC2626",
     marginTop: 10,
   },
-  boutonPanierVide: {
-    marginTop: 20,
+  bandeau: {
+    backgroundColor: "#FEF3C7",
+    borderRadius: 8,
+    padding: 12,
+    gap: 10,
+  },
+  texteBandeau: {
+    color: "#78350F",
+    fontWeight: "600",
+  },
+  actionsBandeau: {
+    flexDirection: "row",
+    gap: 20,
+  },
+  oui: {
+    color: "#B91C1C",
+    fontWeight: "bold",
+  },
+  non: {
+    color: "#1D4ED8",
+    fontWeight: "bold",
+  },
+  piedListe: {
+    paddingTop: 12,
+    paddingBottom: 8,
+    gap: 10,
   },
   texteBouton: {
     color: "white",

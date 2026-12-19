@@ -14,6 +14,13 @@ export default function ArticlesScreen() {
   return (
     <ScrollView style={styles.container}>
       <Text style={styles.titre}>Articles</Text>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push("/(catalog)/scanner")}
+        style={styles.boutonScanner}
+      >
+        <Text style={styles.texteBouton}>Scanner un QR code</Text>
+      </Pressable>
       {articlesCatalogue.map((item) => (
         <View key={item.code} style={styles.carte}>
           <Pressable
@@ -66,6 +73,13 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: "center",
     marginTop: 8,
+  },
+  boutonScanner: {
+    backgroundColor: "#172B4D",
+    padding: 12,
+    borderRadius: 8,
+    alignItems: "center",
+    marginBottom: 16,
   },
   texteBouton: {
     color: "white",

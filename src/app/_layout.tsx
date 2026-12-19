@@ -5,14 +5,12 @@ import { AuthProvider, useAuth } from "../context/AuthContext";
 import { chargerCommandes } from "../store/commandesSlice";
 import type { AppDispatch } from "../store/store";
 import { store } from "../store/store";
-import { initDB } from "../store/commandesRepository";
 
 function RootNavigator() {
   const { user } = useAuth();
   const dispatch = useDispatch<AppDispatch>();
 
   useEffect(() => {
-    void initDB();
     void dispatch(chargerCommandes());
   }, [dispatch]);
 

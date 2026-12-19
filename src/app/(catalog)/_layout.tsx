@@ -78,6 +78,20 @@ return (
         }}
       />
       <Drawer.Screen
+        name="scanner"
+        options={{
+          title: "Scanner un produit",
+          drawerItemStyle: { display: "none" },
+        }}
+      />
+      <Drawer.Screen
+        name="bluetooth"
+        options={{
+          title: "Radar Bluetooth",
+          drawerLabel: "Radar Bluetooth",
+        }}
+      />
+      <Drawer.Screen
         name="detail-client"
         options={{
           title: "Détail client",

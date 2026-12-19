@@ -18,6 +18,9 @@ export type Commande = {
   date: string;
   articles: ArticlePanier[];
   total: number;
+  latitude: number | null;
+  longitude: number | null;
+  ville: string | null;
 };
 
 type NouvelleCommande = Omit<Commande, "id" | "date">;

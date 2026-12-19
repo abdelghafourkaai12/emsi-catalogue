@@ -41,7 +41,44 @@
           "imageWidth": 76
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "EMSI Catalogue utilise votre position pour localiser vos commandes."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "EMSI Catalogue utilise la caméra pour scanner les QR codes des produits."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "EMSI Catalogue utilise le micro pour vos notes vocales de livraison."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "EMSI Catalogue utilise Face ID pour confirmer vos commandes."
+        }
+      ],
+      [
+        "react-native-ble-plx",
+        {
+          "isBackgroundEnabled": false,
+          "modes": [
+            "central"
+          ],
+          "bluetoothAlwaysPermission": "EMSI Catalogue utilise le Bluetooth pour détecter les appareils proches."
+        }
+      ],
+      "expo-image",
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,

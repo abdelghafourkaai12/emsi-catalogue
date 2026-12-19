@@ -60,3 +60,39 @@ Join our community of developers creating universal apps.
 Redux garde l'état temporaire de l'application en mémoire pour faire fonctionner les écrans rapidement et partager les données entre les composants. Cet état est perdu lors du redémarrage de l'application. SQLite garde les données durablement sur le téléphone dans une base locale; elle convient aux commandes, aux historiques et aux données que l'utilisateur doit retrouver après avoir fermé puis relancé l'application.
 
 AsyncStorage est préférable pour de petites données simples ou peu structurées, comme un thème, une préférence ou un jeton. Pour des données nombreuses ou reliées, avec recherche, tri et suppression, SQLite est plus adapté.
+
+La base SQLite locale est configurée dans `src/database/database.js` et enregistrée sous `emsi-catalogue.db` sur l'appareil. Les commandes y sont conservées dans la table `commandes`, avec les coordonnées X (longitude), Y (latitude) et la ville relevées au moment de leur enregistrement.
+
+## Utilitaires du téléphone (TP)
+
+Le TP utilise le backend Express et sa base SQLite dans `backend/`. Pour le démarrer :
+
+```bash
+cd backend
+npm install
+npm start
+```
+
+Le backend écoute sur le port `3000` :
+
+- `/carte` affiche les commandes géolocalisées.
+- `/etiquettes` génère les QR codes imprimables des produits.
+- `/api/produits/:id` renvoie les informations du produit scanné, avec son prix venant du serveur.
+- `/api/commandes` enregistre les commandes et leur position éventuelle.
+
+Sur un téléphone physique, configurez `EXPO_PUBLIC_API_URL` avec l'adresse IP locale de l'ordinateur (par exemple `http://192.168.1.10:3000`) et gardez les deux appareils sur le même réseau Wi-Fi. Si la localisation est refusée ou indisponible, la commande peut partir sans coordonnées.
+
+Depuis l'application, ouvrez **Articles → Scanner un QR code**. Le scanner n'ajoute qu'un produit EMSI valide et utilise la lampe torche si nécessaire. Chaque ajout et chaque commande confirmée déclenchent un retour haptique. Sur **Panier**, secouer le téléphone demande confirmation avant de vider le panier; l'abonnement à l'accéléromètre s'arrête dès qu'on quitte cet écran. Une commande demande une authentification biométrique lorsqu'un capteur est configuré, puis lit sa confirmation à voix haute. Le panier n'est vidé qu'après confirmation du serveur.
+
+Une note vocale de livraison peut être enregistrée et réécoutée dans le panier; elle reste dans le cache de l'application et n'est pas envoyée au serveur.
+
+### Bluetooth (bonus)
+
+Le radar Bluetooth apparaît dans le menu latéral. Il demande les permissions nécessaires, affiche les appareils nommés et leur RSSI, puis arrête automatiquement le scan après 10 secondes. **Il faut un vrai téléphone et un development build; Expo Go ne contient pas `react-native-ble-plx`.** Après installation d'Android Studio :
+
+```bash
+npx expo run:android
+npx expo start --dev-client
+```
+
+Sinon, construisez un development build Android avec EAS, installez-le sur le téléphone, puis démarrez le serveur Expo avec `npx expo start --dev-client`. Après toute modification des plugins natifs dans `app.json`, reconstruisez le development build. Pour le TP principal, `npx expo start -c` avec Expo Go suffit pour GPS, caméra, vibrations, accéléromètre, micro, synthèse vocale et biométrie prise en charge.
